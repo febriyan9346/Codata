@@ -7,8 +7,22 @@ import pytz
 from curl_cffi.requests import Session
 from eth_account import Account
 from eth_account.messages import encode_defunct
+# Impor colorama untuk log berwarna
+try:
+    from colorama import Fore, Style, init
+    init(autoreset=True)  # Otomatis reset warna setelah setiap print
+except ImportError:
+    print("Peringatan: Library 'colorama' tidak ditemukan. Log tidak akan berwarna.")
+    print("Silakan instal dengan: pip install colorama")
+    # Buat class dummy jika colorama tidak ada
+    class DummyColor:
+        def __getattr__(self, name):
+            return ""
+    Fore = DummyColor()
+    Style = DummyColor()
 
-# --- KONFIGURASI WAKTU OTOMATIS (WIB/Asia/Jakarta) ---
+
+# --- KONFIGFIGURASI WAKTU OTOMATIS (WIB/Asia/Jakarta) ---
 # Atur jam dan menit target untuk bot berjalan setiap hari.
 # Format 24 jam (misal, jam 7 pagi adalah 7, jam 9 malam adalah 21)
 TARGET_HOUR = 7
@@ -48,12 +62,12 @@ class CodattaBot:
             data = r.json()
             if data.get('success'):
                 nonce = data.get('data')
-                print(f"✓ Berhasil mendapatkan nonce.")
+                print(f"{Fore.GREEN}✓ Berhasil mendapatkan nonce.")
                 return nonce
-            print(f"✗ Gagal mendapatkan nonce: {data.get('errorMessage')}")
+            print(f"{Fore.RED}✗ Gagal mendapatkan nonce: {data.get('errorMessage')}")
             return None
         except Exception as e:
-            print(f"✗ Error request nonce: {e}")
+            print(f"{Fore.RED}✗ Error request nonce: {e}")
             return None
 
     def create_siwe_message(self, address, nonce):
@@ -71,10 +85,10 @@ class CodattaBot:
             account = Account.from_key(private_key)
             message_encoded = encode_defunct(text=message)
             signed_message = account.sign_message(message_encoded)
-            print(f"✓ Message berhasil ditandatangani.")
+            print(f"{Fore.GREEN}✓ Message berhasil ditandatangani.")
             return signed_message.signature.hex()
         except Exception as e:
-            print(f"✗ Error menandatangani message: {e}")
+            print(f"{Fore.RED}✗ Error menandatangani message: {e}")
             return None
 
     def login(self, private_key):
@@ -82,7 +96,7 @@ class CodattaBot:
             if not private_key.startswith('0x'): private_key = '0x' + private_key
             account = Account.from_key(private_key)
             self.current_address = account.address
-            print(f"\n--- Mencoba login dengan address: {self.current_address} ---")
+            print(f"\n{Style.BRIGHT}{Fore.YELLOW}--- Mencoba login dengan address: {self.current_address} ---{Style.RESET_ALL}")
             
             nonce = self.get_nonce()
             if not nonce: return None
@@ -109,14 +123,14 @@ class CodattaBot:
                 self.token = data['data'].get('token')
                 self.user_id = data['data'].get('user_id')
                 self.session.headers.update({'authorization': f"Bearer {self.token}"})
-                print(f"✓ LOGIN BERHASIL! User ID: {self.user_id}")
+                print(f"{Style.BRIGHT}{Fore.GREEN}✓ LOGIN BERHASIL! User ID: {self.user_id}{Style.RESET_ALL}")
                 return data
             else:
-                print(f"✗ Login gagal: {data.get('errorMessage')}")
+                print(f"{Fore.RED}✗ Login gagal: {data.get('errorMessage')}")
                 self.token, self.user_id, self.current_address = None, None, None
                 return None
         except Exception as e:
-            print(f"✗ Terjadi error saat login: {e}")
+            print(f"{Fore.RED}✗ Terjadi error saat login: {e}")
             self.token, self.user_id, self.current_address = None, None, None
             return None
 
@@ -125,7 +139,7 @@ class CodattaBot:
 
     def check_in(self):
         if not self.is_logged_in():
-            print("✗ Gagal check-in: Anda belum login!")
+            print(f"{Fore.RED}✗ Gagal check-in: Anda belum login!")
             return None
 
         url = f"{self.base_url}/api/v2/check-in/check-in"
@@ -139,17 +153,17 @@ class CodattaBot:
 
             if data.get('success'):
                 total = data.get('data', {}).get('total_count', 'N/A')
-                print(f"✓ CHECK-IN BERHASIL! Total check-in bulan ini: {total} hari.")
+                print(f"{Style.BRIGHT}{Fore.GREEN}✓ CHECK-IN BERHASIL! Total check-in bulan ini: {total} hari.{Style.RESET_ALL}")
                 return data
             else:
                 error = data.get('errorMessage', 'Unknown error')
                 if "duplicate" in error.lower():
-                     print(f"ℹ️ INFO: Akun ini sudah check-in hari ini.")
+                     print(f"{Fore.CYAN}ℹ️ INFO: Akun ini sudah check-in hari ini.")
                 else:
-                    print(f"✗ Gagal check-in: {error}")
+                    print(f"{Fore.RED}✗ Gagal check-in: {error}")
                 return {"success": False, "errorMessage": error}
         except Exception as e:
-            print(f"✗ Error request check-in: {e}")
+            print(f"{Fore.RED}✗ Error request check-in: {e}")
             return None
 
 def load_private_keys(filename="privatekeys.txt"):
@@ -158,22 +172,22 @@ def load_private_keys(filename="privatekeys.txt"):
             keys = [k.strip() for k in f if k.strip() and not k.startswith('#')]
         valid_keys = [k for k in keys if len(k.replace('0x', '')) == 64]
         if not valid_keys:
-            print(f"✗ Tidak ada private key valid yang ditemukan di '{filename}'.")
+            print(f"{Fore.YELLOW}✗ Tidak ada private key valid yang ditemukan di '{filename}'.")
         return valid_keys
     except FileNotFoundError:
-        print(f"✗ File '{filename}' tidak ditemukan! Buat file tersebut dan isi dengan private key.")
+        print(f"{Style.BRIGHT}{Fore.RED}✗ File '{filename}' tidak ditemukan! Buat file tersebut dan isi dengan private key.{Style.RESET_ALL}")
         return []
 
 def perform_batch_checkin(bot, keys):
     if not keys:
-        print("Tidak ada private key untuk diproses.")
+        print(f"{Fore.YELLOW}Tidak ada private key untuk diproses.")
         return
 
-    print(f"\nMemulai proses massal untuk {len(keys)} akun...")
+    print(f"\n{Style.BRIGHT}{Fore.CYAN}Memulai proses massal untuk {len(keys)} akun...{Style.RESET_ALL}")
     success_count = 0
     
     for idx, key in enumerate(keys, 1):
-        print(f"\n{'='*20} Memproses Akun #{idx}/{len(keys)} {'='*20}")
+        print(f"\n{Style.BRIGHT}{Fore.MAGENTA}{'='*20} Memproses Akun #{idx}/{len(keys)} {'='*20}{Style.RESET_ALL}")
         login_result = bot.login(private_key=key)
         
         if login_result:
@@ -183,31 +197,32 @@ def perform_batch_checkin(bot, keys):
                 success_count += 1
         
         if idx < len(keys):
+            print(f"{Fore.CYAN}--- Menunggu 5 detik sebelum akun berikutnya... ---")
             time.sleep(5)
             
-    print(f"\n{'='*60}")
-    print("✓ PROSES MASSAL SELESAI!")
-    print(f"  Total akun berhasil check-in (atau sudah check-in): {success_count}/{len(keys)}")
-    print(f"{'='*60}")
+    print(f"\n{Style.BRIGHT}{Fore.GREEN}{'='*60}{Style.RESET_ALL}")
+    print(f"{Style.BRIGHT}{Fore.GREEN}✓ PROSES MASSAL SELESAI!{Style.RESET_ALL}")
+    print(f"  {Style.BRIGHT}Total akun berhasil check-in (atau sudah check-in): {Fore.GREEN}{success_count}{Style.RESET_ALL}/{len(keys)}")
+    print(f"{Style.BRIGHT}{Fore.GREEN}{'='*60}{Style.RESET_ALL}")
 
 def run_daily_checkin_loop(bot):
     try:
         jakarta_tz = pytz.timezone('Asia/Jakarta')
     except pytz.UnknownTimeZoneError:
-        print("✗ Error: Zona waktu 'Asia/Jakarta' tidak ditemukan. Pastikan 'pytz' terinstal.")
+        print(f"{Style.BRIGHT}{Fore.RED}✗ Error: Zona waktu 'Asia/Jakarta' tidak ditemukan. Pastikan 'pytz' terinstal.{Style.RESET_ALL}")
         return
         
-    print(f"\n[INFO] Mode Otomatis diaktifkan. Target waktu: {TARGET_HOUR:02d}:{TARGET_MINUTE:02d} WIB setiap hari.")
+    print(f"\n{Style.BRIGHT}{Fore.BLUE}[INFO] Mode Otomatis diaktifkan. Target waktu: {TARGET_HOUR:02d}:{TARGET_MINUTE:02d} WIB setiap hari.{Style.RESET_ALL}")
     
     while True:
         keys = load_private_keys()
         if not keys:
-            print("[PERINGATAN] Tidak ada private key di file. Menunggu 60 menit sebelum mencoba lagi...")
+            print(f"{Fore.YELLOW}[PERINGATAN] Tidak ada private key di file. Menunggu 60 menit sebelum mencoba lagi...{Style.RESET_ALL}")
             time.sleep(3600)
             continue
 
         now_wib_start = datetime.now(jakarta_tz)
-        print(f"\nMemulai siklus check-in otomatis pada: {now_wib_start.strftime('%Y-%m-%d %H:%M:%S')} WIB")
+        print(f"\n{Fore.CYAN}Memulai siklus check-in otomatis pada: {now_wib_start.strftime('%Y-%m-%d %H:%M:%S')} WIB{Style.RESET_ALL}")
         perform_batch_checkin(bot, keys)
 
         now_wib_end = datetime.now(jakarta_tz)
@@ -219,37 +234,40 @@ def run_daily_checkin_loop(bot):
         hours, remainder = divmod(sleep_seconds, 3600)
         minutes, _ = divmod(remainder, 60)
 
-        print(f"\n[INFO] Siklus selesai. Bot akan tidur selama {int(hours)} jam {int(minutes)} menit.")
-        print(f"[INFO] Akan berjalan kembali pada: {next_target.strftime('%Y-%m-%d %H:%M:%S')} WIB")
-        print("(Tekan Ctrl+C untuk menghentikan bot)")
+        print(f"\n{Style.BRIGHT}{Fore.BLUE}[INFO] Siklus selesai. Bot akan tidur selama {int(hours)} jam {int(minutes)} menit.{Style.RESET_ALL}")
+        print(f"{Style.BRIGHT}{Fore.BLUE}[INFO] Akan berjalan kembali pada: {next_target.strftime('%Y-%m-%d %H:%M:%S')} WIB{Style.RESET_ALL}")
+        print(f"{Fore.YELLOW}(Tekan Ctrl+C untuk menghentikan bot){Style.RESET_ALL}")
         
         try:
             time.sleep(sleep_seconds)
         except KeyboardInterrupt:
-            print("\n[INFO] Mode otomatis dihentikan oleh pengguna.")
+            print(f"\n{Fore.YELLOW}[INFO] Mode otomatis dihentikan oleh pengguna.{Style.RESET_ALL}")
             break
 
 def main():
+    # init(autoreset=True) # Pindah ke atas agar import error bisa ditangani
+    
+    print(f"{Style.BRIGHT}{Fore.CYAN}{'='*60}{Style.RESET_ALL}")
+    print(f"        {Style.BRIGHT}{Fore.CYAN}CODATTA AUTOMATION BOT (LOGIN & CHECK-IN){Style.RESET_ALL}")
+    print(f"{Style.BRIGHT}{Fore.CYAN}{'='*60}{Style.RESET_ALL}")
+    
     bot = CodattaBot()
-    print("="*60)
-    print("        CODATTA AUTOMATION BOT (LOGIN & CHECK-IN)")
-    print("="*60)
     
     while True:
-        print("\n" + "="*25 + " MENU UTAMA " + "="*25)
-        print("1. Login dengan Private Key (Manual)")
-        print("2. Login & Check-in Massal (Sekali Jalan)")
-        print("3. Lakukan Check-in (Harus login dulu)")
-        print("4. Jalankan Mode Otomatis 24 Jam (Loop)")
-        print("5. Keluar")
-        print("="*60)
+        print(f"\n{Style.BRIGHT}{Fore.MAGENTA}{'='*25} MENU UTAMA {'='*25}{Style.RESET_ALL}")
+        print(f"{Style.BRIGHT}1. {Fore.WHITE}Login dengan Private Key (Manual){Style.RESET_ALL}")
+        print(f"{Style.BRIGHT}2. {Fore.WHITE}Login & Check-in Massal (Sekali Jalan){Style.RESET_ALL}")
+        print(f"{Style.BRIGHT}3. {Fore.WHITE}Lakukan Check-in (Harus login dulu){Style.RESET_ALL}")
+        print(f"{Style.BRIGHT}4. {Fore.CYAN}Jalankan Mode Otomatis 24 Jam (Loop){Style.RESET_ALL}")
+        print(f"{Style.BRIGHT}5. {Fore.YELLOW}Keluar{Style.RESET_ALL}")
+        print(f"{Style.BRIGHT}{Fore.MAGENTA}{'='*60}{Style.RESET_ALL}")
         
-        pilihan = input("Pilih menu (1-5): ").strip()
+        pilihan = input(f"{Style.BRIGHT}Pilih menu (1-5): {Style.RESET_ALL}").strip()
         
         if pilihan == "1":
-            pk = input("Masukkan Private Key: ").strip()
+            pk = input(f"{Fore.YELLOW}Masukkan Private Key: {Style.RESET_ALL}").strip()
             if len(pk.replace('0x', '')) == 64: bot.login(pk)
-            else: print("✗ Private key tidak valid!")
+            else: print(f"{Fore.RED}✗ Private key tidak valid!")
         elif pilihan == "2":
             keys = load_private_keys()
             perform_batch_checkin(bot, keys)
@@ -259,13 +277,13 @@ def main():
             run_daily_checkin_loop(bot)
             break
         elif pilihan == "5":
-            print("\nTerima kasih! Sampai jumpa! 👋\n")
+            print(f"\n{Style.BRIGHT}{Fore.GREEN}Terima kasih! Sampai jumpa! 👋\n{Style.RESET_ALL}")
             break
         else:
-            print("✗ Pilihan tidak valid.")
+            print(f"{Fore.RED}✗ Pilihan tidak valid.")
         
         if pilihan != '4':
-            input("\nTekan Enter untuk kembali ke menu...")
+            input(f"\n{Fore.YELLOW}Tekan Enter untuk kembali ke menu...{Style.RESET_ALL}")
 
 if __name__ == "__main__":
     main()
